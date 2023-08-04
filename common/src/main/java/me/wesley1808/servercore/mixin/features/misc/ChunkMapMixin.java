@@ -74,7 +74,7 @@ public class ChunkMapMixin {
 
         // For all loaded neighbours, send skylight for empty sections above highest non-empty section (+1) of the center chunk
         // otherwise the client will try to calculate lighting there on its own
-        final BitSet lightMask = this.lightMask(chunk);
+        final BitSet lightMask = this.servercore$lightMask(chunk);
         if (!lightMask.isEmpty()) {
             for (int x = -1; x <= 1; x++) {
                 for (int z = -1; z <= 1; z++) {
@@ -96,7 +96,7 @@ public class ChunkMapMixin {
                     }
 
                     final BitSet updateLightMask = (BitSet) lightMask.clone();
-                    updateLightMask.andNot(this.ceilingLightMask(neighbor));
+                    updateLightMask.andNot(this.servercore$ceilingLightMask(neighbor));
                     if (updateLightMask.isEmpty()) {
                         continue;
                     }
@@ -111,7 +111,7 @@ public class ChunkMapMixin {
      * Returns the light mask for the given chunk consisting of all non-empty sections that may need sending.
      */
     @Unique
-    private BitSet lightMask(final ChunkAccess chunk) {
+    private BitSet servercore$lightMask(final ChunkAccess chunk) {
         final LevelChunkSection[] sections = chunk.getSections();
         final BitSet mask = new BitSet(this.lightEngine.getLightSectionCount());
 
@@ -133,7 +133,7 @@ public class ChunkMapMixin {
      * Returns the ceiling light mask of all sections that are equal or lower to the highest non-empty section.
      */
     @Unique
-    private BitSet ceilingLightMask(final ChunkAccess chunk) {
+    private BitSet servercore$ceilingLightMask(final ChunkAccess chunk) {
         final LevelChunkSection[] sections = chunk.getSections();
         for (int i = sections.length - 1; i >= 0; i--) {
             if (!sections[i].hasOnlyAir()) {

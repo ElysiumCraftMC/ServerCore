@@ -37,7 +37,7 @@ public class DynamicManager {
     }
 
     public static DynamicManager getInstance(MinecraftServer server) {
-        return ((IMinecraftServer) server).getDynamicManager();
+        return ((IMinecraftServer) server).servercore$getDynamicManager();
     }
 
     public static String getModifierAsPercentage() {
