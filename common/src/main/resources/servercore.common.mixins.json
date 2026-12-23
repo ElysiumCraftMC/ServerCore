@@ -44,6 +44,7 @@
     "features.ticking.NaturalSpawnerMixin",
     "features.ticking.VillagerMixin",
     "optimizations.biome_lookups.NaturalSpawnerMixin",
+    "optimizations.command_blocks.BaseCommandBlockMixin",
     "optimizations.misc.MapItemSavedDataMixin",
     "optimizations.misc.PathFinderMixin",
     "optimizations.players.PlayerAdvancementsMixin",

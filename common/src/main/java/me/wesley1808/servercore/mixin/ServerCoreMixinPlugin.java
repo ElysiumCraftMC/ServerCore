@@ -37,6 +37,10 @@ public class ServerCoreMixinPlugin implements IMixinConfigPlugin {
             return OptimizationConfig.REDUCE_SYNC_LOADS.get();
         }
 
+        if (path.startsWith("optimizations.command_blocks")) {
+            return OptimizationConfig.OPTIMIZE_COMMAND_BLOCKS.get();
+        }
+
         if (path.startsWith("optimizations.biome_lookups")) {
             return OptimizationConfig.FAST_BIOME_LOOKUPS.get();
         }

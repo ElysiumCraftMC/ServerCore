@@ -16,6 +16,12 @@ public class OptimizationConfig {
             Note: The list of ticking chunks is only updated every second, rather than every tick (but that is very unlikely to matter)."""
     );
 
+    public static final ConfigEntry<Boolean> OPTIMIZE_COMMAND_BLOCKS = new ConfigEntry<>(
+            false, """
+            (Default = false) Optimizes command block executions by caching parsed commands.
+            Command parsing is a relatively expensive operation. By caching it we avoid parsing the same command every time it is executed."""
+    );
+
     public static final ConfigEntry<Boolean> FAST_BIOME_LOOKUPS = new ConfigEntry<>(
             false, """
             (Default = false) Can significantly reduce time spent on mobspawning, but isn't as accurate as vanilla on biome borders.
