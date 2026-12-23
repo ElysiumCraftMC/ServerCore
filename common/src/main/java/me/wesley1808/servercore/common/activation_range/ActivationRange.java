@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ambient.AmbientCreature;
 import net.minecraft.world.entity.ambient.Bat;
 import net.minecraft.world.entity.animal.Animal;
@@ -47,6 +48,7 @@ import java.util.function.Predicate;
  * License: GPL-3.0 (licenses/GPL.md)
  */
 public class ActivationRange {
+    private static final double MINIMUM_MOVEMENT = 0.001;
     private static final Predicate<Goal> BEE_GOAL_IMMUNITIES = goal -> goal instanceof Bee.BeeGoToKnownFlowerGoal || goal instanceof Bee.BeeGoToHiveGoal;
     private static final Activity[] VILLAGER_PANIC_IMMUNITIES = {
             Activity.HIDE,
@@ -91,11 +93,11 @@ public class ActivationRange {
     public static boolean isExcluded(Entity entity) {
         return entity.servercore$getActivationType().activationRange.getAsInt() <= 0
                || entity instanceof Player
-               || entity instanceof ThrowableItemProjectile
+               || entity instanceof ThrowableProjectile
+               || entity instanceof AbstractHurtingProjectile
                || entity instanceof EnderDragon
                || entity instanceof EnderDragonPart
                || entity instanceof WitherBoss
-               || entity instanceof Fireball
                || entity instanceof LightningBolt
                || entity instanceof PrimedTnt
                || entity instanceof EndCrystal
@@ -194,7 +196,7 @@ public class ActivationRange {
         // ServerCore - Immunize moving items & xp orbs.
         if (entity instanceof ItemEntity || entity instanceof ExperienceOrb) {
             final Vec3 movement = entity.getDeltaMovement();
-            if (movement.x != 0 || movement.z != 0 || movement.y > 0) {
+            if (Math.abs(movement.x) > MINIMUM_MOVEMENT || Math.abs(movement.z) > MINIMUM_MOVEMENT || movement.y > MINIMUM_MOVEMENT) {
                 return 20;
             }
         }
@@ -213,7 +215,7 @@ public class ActivationRange {
                 return 1;
             }
 
-            if (entity instanceof Mob mob && mob.getTarget() != null) {
+            if (entity instanceof Mob mob && (mob.getTarget() != null || mob.getBrain().hasMemoryValue(MemoryModuleType.ATTACK_TARGET))) {
                 return 20;
             }
 
@@ -272,7 +274,11 @@ public class ActivationRange {
      * @return Boolean: whether the entity should tick.
      */
     public static boolean checkIfActive(Entity entity, int currentTick) {
-        if (shouldTick(entity)) return true;
+        if (shouldTick(entity)) {
+            // Entities that stop being forced to tick should be checked for immunities on the very next tick.
+            entity.servercore$setActivatedTick(Math.max(entity.servercore$getActivatedTick(), currentTick));
+            return true;
+        }
 
         boolean active = entity.servercore$getActivatedTick() >= currentTick;
         if (!active) {
