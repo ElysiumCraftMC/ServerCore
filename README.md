@@ -39,6 +39,8 @@ A very configurable feature that allows you to drastically cut down on the amoun
 on the server.\
 This is a port based off of Spigot's and PaperMC's implementation, but more configurable with additional (optional) features.
 
+Individual entities can be excluded by giving them the `exclude_ear` tag: `/tag <entity> add exclude_ear`
+
 ___
 
 #### Dynamic performance checks
@@ -51,6 +53,8 @@ ___
 #### Villager lobotomization
 
 Allows the server to cut down on villager lag from large trading halls, by making villagers stuck inside 1x1 spaces tick less often.
+
+The `lobotomized` tag always applies this to a villager and the `exclude_lobotomization` tag prevents it.
 
 ___
 
@@ -127,7 +131,7 @@ The config file can be found at `/config/servercore.toml`
     autosave_interval = 6000
     # (Default = 40) Decides the chance of XP orbs being able to merge together (1 in X).
     xp_merge_chance = 40
-    # (Default = 0.5) Decides the radius in blocks that items / xp will merge at.
+    # (Default = 0.5) Decides the radius in blocks that items / xp will merge at. Negative values will leave the radius untouched.
     item_merge_radius = 0.5
     xp_merge_radius = 0.5
 
@@ -161,6 +165,8 @@ The config file can be found at `/config/servercore.toml`
     # (Default = ["chunk_tick_distance", "mobcap_multiplier", "simulation_distance", "view_distance"])
     # The order in which the settings will be decreased when the server is overloaded.
     # Removing a setting from the list will disable it.
+    # Settings can be used multiple times by giving them a range, which lets you lower them in several steps.
+    # Example: ["chunk_tick_distance:6-10", "simulation_distance:6-10", "chunk_tick_distance:2-6", "simulation_distance:2-6"]
     setting_order = ["chunk_tick_distance", "mobcap_multiplier", "simulation_distance", "view_distance"]
 
 # Stops animals / villagers from breeding if there are too many of the same type nearby.
@@ -173,6 +179,47 @@ The config file can be found at `/config/servercore.toml`
     # (Default = [Villager: 64, Animals: 64]) The range it will check for entities of the same type.
     villager_range = 64
     animal_range = 64
+    # (Default = [Villager: false, Animals: false]) Whether to ignore the vertical distance when checking for entities of the same type.
+    villager_unlimited_height = false
+    animal_unlimited_height = false
+
+# Allows you to modify individual mobcaps and their frequency of spawn attempts.
+[mob_spawning]
+    # (Default = false) Whether zombie reinforcements should be affected by the mobcap.
+    # Additional Capacity = How many mobs this type of mobspawning can spawn over the regular mobcap.
+    # It is recommended to allow them to spawn a bit over the regular mobcap as they would otherwise never get a chance to spawn.
+    zombie_reinforcements_enforce_mobcap = false
+    zombie_reinforcements_additional_capacity = 32
+    # (Default = false) Whether zombified piglins spawned from nether portal random ticks should be affected by the mobcap.
+    nether_portal_randomticks_enforce_mobcap = false
+    nether_portal_randomticks_additional_capacity = 32
+    # (Default = false) Whether mobs from monster spawners should be affected by the mobcap.
+    monster_spawners_enforce_mobcap = false
+    monster_spawners_additional_capacity = 32
+    # The maximum amount of entities in the same category that can spawn near a player.
+    monster_mobcap = 70
+    creature_mobcap = 10
+    ambient_mobcap = 15
+    axolotls_mobcap = 5
+    underground_water_creature_mobcap = 5
+    water_creature_mobcap = 5
+    water_ambient_mobcap = 20
+    # The interval between spawn attempts in ticks. Higher values mean less frequent spawn attempts.
+    monster_spawn_interval = 1
+    creature_spawn_interval = 400
+    ambient_spawn_interval = 1
+    axolotls_spawn_interval = 1
+    underground_water_creature_spawn_interval = 1
+    water_creature_spawn_interval = 1
+    water_ambient_spawn_interval = 1
+    # The distance in blocks from players where non-persistent mobs of this category will immediately despawn.
+    monster_despawn_distance = 128
+    creature_despawn_distance = 128
+    ambient_despawn_distance = 128
+    axolotls_despawn_distance = 128
+    underground_water_creature_despawn_distance = 128
+    water_creature_despawn_distance = 128
+    water_ambient_despawn_distance = 64
 
 # Allows you to toggle specific optimizations that don't have full vanilla parity.
 # These settings will only take effect after server restarts.
@@ -184,6 +231,9 @@ The config file can be found at `/config/servercore.toml`
     # This is especially useful for servers with a high playercount and / or viewdistance.
     # Note: The list of ticking chunks is only updated every second, rather than every tick (but that is very unlikely to matter).
     cache_ticking_chunks = true
+    # (Default = false) Optimizes command block executions by caching parsed commands.
+    # Command parsing is a relatively expensive operation. By caching it we avoid parsing the same command every time it is executed.
+    optimize_command_blocks = false
     # (Default = false) Can significantly reduce time spent on mobspawning, but isn't as accurate as vanilla on biome borders.
     # This may cause mobs from another biome to spawn a few blocks across a biome border (this does not affect structure spawning!).
     fast_biome_lookups = false
@@ -235,45 +285,49 @@ The config file can be found at `/config/servercore.toml`
     villager_work_immunity_after = 20
     # (Default = 20) The amount of ticks an inactive villager will wake up for when it has work immunity.
     villager_work_immunity_for = 20
+    # (Default = ["minecraft:hopper_minecart", "minecraft:warden", "minecraft:ghast"])
+    # A list of entity types that should be excluded from activation range checks.
+    # Supports wildcards at the end: "mod:*" matches all entities from a mod, "minecraft:pig*" matches all types starting with pig.
+    excluded_entity_types = ["minecraft:hopper_minecart", "minecraft:warden", "minecraft:ghast"]
     # Activation Range = The range an entity is required to be in from a player to tick.
-    # Tick Inactive = Whether an entity is allowed to tick once per second whilst inactive.
+    # Tick Interval = The interval between 'active' ticks whilst the entity is inactive. Negative values will disable these active ticks.
     # Wakeup Max = The maximum amount of entities in the same group and world that are allowed to be awakened at the same time.
     # Wakeup Interval = The interval between inactive entity wake ups in seconds.
     # Activation range settings for villagers.
     villager_activation_range = 16
-    villager_tick_inactive = true
+    villager_tick_interval = 20
     villager_wakeup_max = 4
     villager_wakeup_interval = 30
     # Activation range settings for monsters.
     monster_activation_range = 32
-    monster_tick_inactive = true
+    monster_tick_interval = 20
     monster_wakeup_max = 8
     monster_wakeup_interval = 20
     # Activation range settings for animals.
     animal_activation_range = 16
-    animal_tick_inactive = true
+    animal_tick_interval = 20
     animal_wakeup_max = 4
     animal_wakeup_interval = 60
     # Activation range settings for flying mobs.
     flying_activation_range = 48
     flying_wakeup_max = 8
     flying_wakeup_interval = 10
-    flying_tick_inactive = true
+    flying_tick_interval = 20
     # Activation range settings for water mobs.
     water_activation_range = 16
-    water_tick_inactive = true
+    water_tick_interval = 20
     # Activation range settings for neutral mobs.
     neutral_activation_range = 24
-    neutral_tick_inactive = true
+    neutral_tick_interval = 20
     # Activation range settings for zombies.
     zombie_activation_range = 16
-    zombie_tick_inactive = true
+    zombie_tick_interval = 20
     # Activation range settings for raider mobs.
     raider_activation_range = 48
-    raider_tick_inactive = true
+    raider_tick_interval = 20
     # Activation range settings for miscellaneous entities.
     misc_activation_range = 16
-    misc_tick_inactive = true
+    misc_tick_interval = 20
 ```
 ## License
 
