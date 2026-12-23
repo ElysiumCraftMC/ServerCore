@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Set;
 
 public class ServerCoreMixinPlugin implements IMixinConfigPlugin {
+    private static final String COMPAT_MIXIN_PACKAGE = "compat.";
     private String mixinPackage;
 
     @Override
@@ -26,6 +27,11 @@ public class ServerCoreMixinPlugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         String path = mixinClassName.substring(this.mixinPackage.length());
+
+        if (path.startsWith(COMPAT_MIXIN_PACKAGE)) {
+            // compat.<mod id>.<mixin>
+            return PlatformHelper.isModLoaded(path.split("\\.")[1]);
+        }
 
         if (path.startsWith("optimizations.sync_loads")) {
             return OptimizationConfig.REDUCE_SYNC_LOADS.get();
