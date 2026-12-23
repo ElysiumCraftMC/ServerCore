@@ -108,10 +108,14 @@ public class ServerCoreCommand {
 
     private static int modifyConfig(String key, ConfigEntry<Object> entry, Object value, CommandSourceStack source) {
         if (value instanceof String val) value = val.replace("#N", "\n");
-        sendMessage(source, key, String.valueOf(value), entry.set(value));
+        boolean success = entry.set(value);
+        sendMessage(source, key, String.valueOf(value), success);
 
-        IMobCategory.reload();
-        Config.setDirty();
+        if (success) {
+            IMobCategory.reload();
+            Config.setDirty();
+        }
+
         return Command.SINGLE_SUCCESS;
     }
 
@@ -129,8 +133,11 @@ public class ServerCoreCommand {
     }
 
     private static int saveOrReload(CommandSourceStack source, boolean saved) {
-        if (saved) Config.save();
-        else Config.load(true);
+        boolean success = saved ? Config.save() : Config.load(true);
+        if (!success) {
+            source.sendFailure(Component.literal(String.format("Failed to %s config! Check the logs for more info.", saved ? "save" : "reload")));
+            return 0;
+        }
 
         source.sendSuccess(Component.literal(saved ? "Config saved!" : "Config reloaded!").withStyle(ChatFormatting.GREEN), false);
         return Command.SINGLE_SUCCESS;

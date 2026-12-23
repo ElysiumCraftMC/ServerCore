@@ -19,6 +19,7 @@ public class Config {
     @Nullable
     private static final GenericBuilder<CommentedConfig, CommentedFileConfig> CONFIG_BUILDER;
     private static boolean dirty = false;
+    private static boolean readable = true;
 
     static {
         // Required to generate the config with the correct order.
@@ -38,7 +39,7 @@ public class Config {
         CONFIG_BUILDER = builder;
     }
 
-    public static void load(boolean afterMixinLoad) {
+    public static boolean load(boolean afterMixinLoad) {
         if (CONFIG_BUILDER != null) {
             try {
                 CommentedFileConfig config = CONFIG_BUILDER.build();
@@ -47,7 +48,11 @@ public class Config {
 
                 for (Table table : Table.values()) {
                     Config.validate(table, config);
+                }
 
+                Config.migrateRenamedEntries(config.get(Table.FEATURES.key));
+
+                for (Table table : Table.values()) {
                     if (afterMixinLoad || table.loadBeforeMixins) {
                         Config.loadEntries(config.get(table.key), table.clazz);
                     }
@@ -55,19 +60,31 @@ public class Config {
 
                 if (afterMixinLoad) {
                     Config.loadChanges();
+                    dirty = false;
                 }
+
+                readable = true;
+                return true;
             } catch (Throwable throwable) {
                 ServerCore.LOGGER.error("[ServerCore] An error occurred whilst loading the config!", throwable);
+                readable = false;
             }
         }
+
+        return false;
     }
 
-    public static void save() {
-        Config.save(false);
+    public static boolean save() {
+        return Config.save(false);
     }
 
-    public static void save(boolean force) {
+    public static boolean save(boolean force) {
         if (CONFIG_BUILDER != null && (dirty || force)) {
+            if (!readable) {
+                ServerCore.LOGGER.error("[ServerCore] Not saving the config, because this would overwrite a file that could not be loaded!");
+                return false;
+            }
+
             try {
                 CommentedFileConfig config = CONFIG_BUILDER.build();
                 for (Table table : Table.values()) {
@@ -81,8 +98,11 @@ public class Config {
                 dirty = false;
             } catch (Throwable throwable) {
                 ServerCore.LOGGER.error("[ServerCore] An error occurred whilst saving the config!", throwable);
+                return false;
             }
         }
+
+        return readable;
     }
 
     public static boolean isConfigAvailable() {
@@ -102,6 +122,17 @@ public class Config {
     private static void validate(Table table, CommentedFileConfig config) {
         if (!config.contains(table.key)) {
             config.add(table.key, CommentedConfig.inMemory());
+        }
+    }
+
+    // Both of these were renamed in 1.3.4, which would otherwise reset them when updating from older versions.
+    private static void migrateRenamedEntries(CommentedConfig features) {
+        if (!features.contains("autosave_interval") && features.get("auto_save_interval") instanceof Integer minutes) {
+            features.set("autosave_interval", (int) Math.min(minutes * 1200L, Integer.MAX_VALUE));
+        }
+
+        if (!features.contains("xp_merge_chance") && features.get("fast_xp_merging") instanceof Boolean fastMerging) {
+            features.set("xp_merge_chance", fastMerging ? 8 : FeatureConfig.XP_MERGE_CHANCE.getDefault());
         }
     }
 
