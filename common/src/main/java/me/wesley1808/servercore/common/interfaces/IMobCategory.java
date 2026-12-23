@@ -11,7 +11,7 @@ public interface IMobCategory {
 
     void servercore$modifyCapacity(double modifier);
 
-    void servercore$modifySpawningConfig(int max, int interval);
+    void servercore$modifySpawningConfig(int max, int interval, int despawnDistance);
 
     static IMobCategory of(MobCategory category) {
         return (IMobCategory) (Object) category;
@@ -28,43 +28,50 @@ public interface IMobCategory {
     static void reload() {
         modify(MobCategory.MONSTER,
                 MobSpawnConfig.MONSTER_MOBCAP.get(),
-                MobSpawnConfig.MONSTER_SPAWN_INTERVAL.get()
+                MobSpawnConfig.MONSTER_SPAWN_INTERVAL.get(),
+                MobSpawnConfig.MONSTER_DESPAWN_DISTANCE.get()
         );
 
         modify(MobCategory.CREATURE,
                 MobSpawnConfig.CREATURE_MOBCAP.get(),
-                MobSpawnConfig.CREATURE_SPAWN_INTERVAL.get()
+                MobSpawnConfig.CREATURE_SPAWN_INTERVAL.get(),
+                MobSpawnConfig.CREATURE_DESPAWN_DISTANCE.get()
         );
 
         modify(MobCategory.AMBIENT,
                 MobSpawnConfig.AMBIENT_MOBCAP.get(),
-                MobSpawnConfig.AMBIENT_SPAWN_INTERVAL.get()
+                MobSpawnConfig.AMBIENT_SPAWN_INTERVAL.get(),
+                MobSpawnConfig.AMBIENT_DESPAWN_DISTANCE.get()
         );
 
         modify(MobCategory.AXOLOTLS,
                 MobSpawnConfig.AXOLOTLS_MOBCAP.get(),
-                MobSpawnConfig.AXOLOTLS_SPAWN_INTERVAL.get()
+                MobSpawnConfig.AXOLOTLS_SPAWN_INTERVAL.get(),
+                MobSpawnConfig.AXOLOTLS_DESPAWN_DISTANCE.get()
         );
 
         modify(MobCategory.UNDERGROUND_WATER_CREATURE,
                 MobSpawnConfig.UNDERGROUND_WATER_CREATURE_MOBCAP.get(),
-                MobSpawnConfig.UNDERGROUND_WATER_CREATURE_SPAWN_INTERVAL.get()
+                MobSpawnConfig.UNDERGROUND_WATER_CREATURE_SPAWN_INTERVAL.get(),
+                MobSpawnConfig.UNDERGROUND_WATER_CREATURE_DESPAWN_DISTANCE.get()
         );
 
         modify(MobCategory.WATER_CREATURE,
                 MobSpawnConfig.WATER_CREATURE_MOBCAP.get(),
-                MobSpawnConfig.WATER_CREATURE_SPAWN_INTERVAL.get()
+                MobSpawnConfig.WATER_CREATURE_SPAWN_INTERVAL.get(),
+                MobSpawnConfig.WATER_CREATURE_DESPAWN_DISTANCE.get()
         );
 
         modify(MobCategory.WATER_AMBIENT,
                 MobSpawnConfig.WATER_AMBIENT_MOBCAP.get(),
-                MobSpawnConfig.WATER_AMBIENT_SPAWN_INTERVAL.get()
+                MobSpawnConfig.WATER_AMBIENT_SPAWN_INTERVAL.get(),
+                MobSpawnConfig.WATER_AMBIENT_DESPAWN_DISTANCE.get()
         );
 
         DynamicManager.modifyMobcaps(DynamicSetting.MOBCAP_MULTIPLIER.get());
     }
 
-    private static void modify(MobCategory category, int max, int interval) {
-        IMobCategory.of(category).servercore$modifySpawningConfig(max, interval);
+    private static void modify(MobCategory category, int max, int interval, int despawnDistance) {
+        IMobCategory.of(category).servercore$modifySpawningConfig(max, interval, despawnDistance);
     }
 }
