@@ -24,20 +24,19 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Enemy;
-import net.minecraft.world.entity.monster.Ghast;
 import net.minecraft.world.entity.monster.Slime;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
-import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.*;
 import net.minecraft.world.entity.raid.Raider;
 import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.entity.vehicle.Boat;
-import net.minecraft.world.entity.vehicle.MinecartHopper;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 /**
@@ -56,6 +55,9 @@ public class ActivationRange {
             Activity.RAID,
             Activity.PANIC
     };
+
+    // Entities can be created on multiple threads at the same time by mods like C2ME.
+    private static volatile Map<EntityType<?>, Boolean> excludedTypes = new ConcurrentHashMap<>();
 
     /**
      * Puts entities in their corresponding groups / activation types, upon initialization.
@@ -91,7 +93,10 @@ public class ActivationRange {
      * @return Boolean: whether the entity will be excluded from activation range checks.
      */
     public static boolean isExcluded(Entity entity) {
-        return entity.servercore$getActivationType().activationRange.getAsInt() <= 0
+        final ActivationType type = entity.servercore$getActivationType();
+        final int tickInterval = type.tickInterval.getAsInt();
+
+        return tickInterval == 0 || tickInterval == 1 || type.activationRange.getAsInt() <= 0
                || entity instanceof Player
                || entity instanceof ThrowableProjectile
                || entity instanceof AbstractHurtingProjectile
@@ -104,11 +109,23 @@ public class ActivationRange {
                || entity instanceof FireworkRocketEntity
                || entity instanceof EyeOfEnder
                || entity instanceof ThrownTrident
+               || excludedTypes.computeIfAbsent(entity.getType(), ActivationRange::isExcludedInConfig);
+    }
 
-               // ServerCore
-               || entity instanceof Ghast
-               || entity instanceof Warden
-               || entity instanceof MinecartHopper;
+    public static void reload() {
+        excludedTypes = new ConcurrentHashMap<>();
+    }
+
+    private static boolean isExcludedInConfig(EntityType<?> type) {
+        String key = EntityType.getKey(type).toString();
+        for (String entry : ActivationRangeConfig.EXCLUDED_ENTITY_TYPES.get()) {
+            String excluded = entry.contains(":") ? entry : "minecraft:" + entry;
+            if (excluded.endsWith("*") ? key.startsWith(excluded.substring(0, excluded.length() - 1)) : key.equals(excluded)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -282,15 +299,19 @@ public class ActivationRange {
 
         boolean active = entity.servercore$getActivatedTick() >= currentTick;
         if (!active) {
-            if ((currentTick - entity.servercore$getActivatedTick() - 1) % 20 == 0) {
+            final int inactiveTicks = currentTick - entity.servercore$getActivatedTick() - 1;
+            if (inactiveTicks % 20 == 0) {
                 // Check immunities every 20 inactive ticks.
                 final int immunity = checkEntityImmunities(entity, currentTick);
                 if (immunity >= 0) {
                     entity.servercore$setActivatedTick(currentTick + immunity);
                     return true;
                 }
+            }
 
-                return entity.servercore$getActivationType().tickInactive.getAsBoolean();
+            final int tickInterval = entity.servercore$getActivationType().tickInterval.getAsInt();
+            if (tickInterval > 0 && inactiveTicks % tickInterval == 0) {
+                return true;
             }
             // Spigot - Add a little performance juice to active entities. Skip 1/4 if not immune.
         } else if (ActivationRangeConfig.SKIP_NON_IMMUNE.get() && entity.servercore$getFullTickCount() % 4 == 0 && checkEntityImmunities(entity, currentTick) < 0) {

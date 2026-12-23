@@ -5,6 +5,7 @@ import com.electronwill.nightconfig.core.file.CommentedFileConfig;
 import com.electronwill.nightconfig.core.file.GenericBuilder;
 import com.electronwill.nightconfig.toml.TomlFormat;
 import me.wesley1808.servercore.common.ServerCore;
+import me.wesley1808.servercore.common.activation_range.ActivationRange;
 import me.wesley1808.servercore.common.config.tables.*;
 import me.wesley1808.servercore.common.dynamic.DynamicSetting;
 import me.wesley1808.servercore.common.interfaces.IMobCategory;
@@ -50,7 +51,7 @@ public class Config {
                     Config.validate(table, config);
                 }
 
-                Config.migrateRenamedEntries(config.get(Table.FEATURES.key));
+                Config.migrateRenamedEntries(config.get(Table.FEATURES.key), config.get(Table.ACTIVATION_RANGE.key));
 
                 for (Table table : Table.values()) {
                     if (afterMixinLoad || table.loadBeforeMixins) {
@@ -116,6 +117,7 @@ public class Config {
     private static void loadChanges() {
         DynamicSetting.loadCustomOrder();
         IMobCategory.reload();
+        ActivationRange.reload();
     }
 
     // Creates table when missing.
@@ -125,14 +127,20 @@ public class Config {
         }
     }
 
-    // Both of these were renamed in 1.3.4, which would otherwise reset them when updating from older versions.
-    private static void migrateRenamedEntries(CommentedConfig features) {
+    // Settings that were renamed would otherwise be reset when updating from older versions.
+    private static void migrateRenamedEntries(CommentedConfig features, CommentedConfig activationRange) {
         if (!features.contains("autosave_interval") && features.get("auto_save_interval") instanceof Integer minutes) {
             features.set("autosave_interval", (int) Math.min(minutes * 1200L, Integer.MAX_VALUE));
         }
 
         if (!features.contains("xp_merge_chance") && features.get("fast_xp_merging") instanceof Boolean fastMerging) {
             features.set("xp_merge_chance", fastMerging ? 8 : FeatureConfig.XP_MERGE_CHANCE.getDefault());
+        }
+
+        for (String type : new String[]{"villager", "zombie", "monster", "neutral", "animal", "water", "flying", "raider", "misc"}) {
+            if (!activationRange.contains(type + "_tick_interval") && activationRange.get(type + "_tick_inactive") instanceof Boolean tickInactive) {
+                activationRange.set(type + "_tick_interval", tickInactive ? 20 : -1);
+            }
         }
     }
 
