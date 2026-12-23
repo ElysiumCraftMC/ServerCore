@@ -3,6 +3,7 @@ package me.wesley1808.servercore.mixin.features.ticking;
 import com.llamalad7.mixinextras.injector.WrapWithCondition;
 import me.wesley1808.servercore.common.config.tables.FeatureConfig;
 import me.wesley1808.servercore.common.utils.ChunkManager;
+import me.wesley1808.servercore.common.utils.EntityTags;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -43,15 +44,23 @@ public abstract class VillagerMixin extends AbstractVillager {
             )
     )
     private boolean servercore$shouldTickBrain(Brain<Villager> brain, ServerLevel level, LivingEntity livingEntity) {
-        return !FeatureConfig.LOBOTOMIZE_VILLAGERS.get() || !this.servercore$isLobotomized() || this.tickCount % FeatureConfig.LOBOTOMIZED_TICK_INTERVAL.get() == 0 || this.isUnderWater();
+        return !this.servercore$isLobotomized() || this.tickCount % FeatureConfig.LOBOTOMIZED_TICK_INTERVAL.get() == 0 || this.isUnderWater();
     }
 
     @Unique
     private boolean servercore$isLobotomized() {
         // Check half as often if not lobotomized for the last 3+ consecutive checks
         if (this.tickCount % (this.servercore$notLobotomizedCount > 3 ? 600 : 300) == 0) {
-            // Offset Y for short blocks like dirt_path/farmland
-            this.servercore$lobotomized = this.isPassenger() || !this.servercore$canTravel(new BlockPos(this.getX(), this.getY() + 0.0625D, this.getZ()));
+            if (this.getTags().contains(EntityTags.LOBOTOMIZED)) {
+                // Villagers with the "lobotomized" tag will always be lobotomized.
+                this.servercore$lobotomized = true;
+            } else if (!FeatureConfig.LOBOTOMIZE_VILLAGERS.get() || this.getTags().contains(EntityTags.EXCLUDE_FROM_LOBOTOMIZATION)) {
+                // Villagers must not get auto lobotomized if disabled in the config or excluded by tag.
+                this.servercore$lobotomized = false;
+            } else {
+                // Offset Y for short blocks like dirt_path/farmland
+                this.servercore$lobotomized = this.isPassenger() || !this.servercore$canTravel(new BlockPos(this.getX(), this.getY() + 0.0625D, this.getZ()));
+            }
 
             if (this.servercore$lobotomized) {
                 this.servercore$notLobotomizedCount = 0;
