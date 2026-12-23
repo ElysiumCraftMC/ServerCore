@@ -22,21 +22,25 @@ public class DynamicManager {
         this.isClient = server.isSingleplayer();
 
         if (ENABLED.get() && VIEW_DISTANCE.isEnabled()) {
-            final int maxViewDistance = MAX_VIEW_DISTANCE.get();
+            final int maxViewDistance = (int) VIEW_DISTANCE.getMaximum();
             if (server.getPlayerList().getViewDistance() > maxViewDistance) {
                 this.modifyViewDistance(maxViewDistance);
             }
         }
 
         if (ENABLED.get() && SIMULATION_DISTANCE.isEnabled()) {
-            final int maxSimDistance = MAX_SIMULATION_DISTANCE.get();
+            final int maxSimDistance = (int) SIMULATION_DISTANCE.getMaximum();
             if (server.getPlayerList().getSimulationDistance() > maxSimDistance) {
                 this.modifySimulationDistance(maxSimDistance);
             }
         }
 
+        if (ENABLED.get() && CHUNK_TICK_DISTANCE.isEnabled()) {
+            CHUNK_TICK_DISTANCE.set(CHUNK_TICK_DISTANCE.getMaximum(), this);
+        }
+
         // The configured multiplier should only lower mobcaps when it is managed dynamically.
-        MOBCAP_MULTIPLIER.set(ENABLED.get() && MOBCAP_MULTIPLIER.isEnabled() ? MAX_MOBCAP.get() : 1.0D, this);
+        MOBCAP_MULTIPLIER.set(ENABLED.get() && MOBCAP_MULTIPLIER.isEnabled() ? MOBCAP_MULTIPLIER.getMaximum() : 1.0D, this);
     }
 
     public static DynamicManager getInstance(MinecraftServer server) {
@@ -82,11 +86,7 @@ public class DynamicManager {
         final boolean increase = this.averageTickTime < Math.max(targetMspt - 5, 2);
 
         if (decrease || increase) {
-            for (DynamicSetting setting : DynamicSetting.values()) {
-                if (setting.shouldRun(this.count) && setting.modify(increase, this)) {
-                    break;
-                }
-            }
+            DynamicSetting.modifyNext(increase, this.count, this);
         }
     }
 
