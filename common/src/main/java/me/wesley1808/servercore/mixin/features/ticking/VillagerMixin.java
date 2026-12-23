@@ -43,7 +43,7 @@ public abstract class VillagerMixin extends AbstractVillager {
             )
     )
     private boolean servercore$shouldTickBrain(Brain<Villager> brain, ServerLevel level, LivingEntity livingEntity) {
-        return !FeatureConfig.LOBOTOMIZE_VILLAGERS.get() || !this.servercore$isLobotomized() || this.tickCount % FeatureConfig.LOBOTOMIZED_TICK_INTERVAL.get() == 0;
+        return !FeatureConfig.LOBOTOMIZE_VILLAGERS.get() || !this.servercore$isLobotomized() || this.tickCount % FeatureConfig.LOBOTOMIZED_TICK_INTERVAL.get() == 0 || this.isUnderWater();
     }
 
     @Unique
