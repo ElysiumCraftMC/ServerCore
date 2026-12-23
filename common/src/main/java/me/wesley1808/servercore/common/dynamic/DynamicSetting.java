@@ -51,6 +51,7 @@ public enum DynamicSetting {
     private BigDecimal value;
     private double cachedValue;
 
+    private boolean enabled;
     private DynamicSetting prev;
     private DynamicSetting next;
 
@@ -68,6 +69,11 @@ public enum DynamicSetting {
     }
 
     public static void loadCustomOrder() {
+        for (DynamicSetting setting : values()) {
+            setting.enabled = false;
+            setting.initialize(null, null);
+        }
+
         ObjectArrayList<DynamicSetting> settings = new ObjectArrayList<>();
         for (String key : SETTING_ORDER.get()) {
             settings.add(DynamicSetting.valueOf(key.toUpperCase(Locale.ENGLISH)));
@@ -77,6 +83,7 @@ public enum DynamicSetting {
             DynamicSetting setting = settings.get(i);
             DynamicSetting prev = i == 0 ? null : settings.get(i - 1);
             DynamicSetting next = i == settings.size() - 1 ? null : settings.get(i + 1);
+            setting.enabled = true;
             setting.initialize(prev, next);
         }
     }
@@ -97,7 +104,11 @@ public enum DynamicSetting {
     }
 
     public boolean shouldRun(int count) {
-        return count % this.interval.getAsInt() == 0;
+        return this.enabled && count % this.interval.getAsInt() == 0;
+    }
+
+    public boolean isEnabled() {
+        return this.enabled;
     }
 
     public void reset() {
@@ -128,7 +139,7 @@ public enum DynamicSetting {
 
     private boolean shouldModify(BigDecimal value) {
         int compared = value.compareTo(this.value);
-        return compared != 0 && (this.next != null || this.prev != null)
+        return compared != 0
                && (compared < 0 || (!this.isMaximum() && (this.next == null || this.next.isMaximum())))
                && (compared > 0 || (!this.isMinimum() && (this.prev == null || this.prev.isMinimum())));
     }

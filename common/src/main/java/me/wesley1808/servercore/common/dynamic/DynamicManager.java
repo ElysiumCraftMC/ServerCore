@@ -21,19 +21,22 @@ public class DynamicManager {
         this.server = server;
         this.isClient = server.isSingleplayer();
 
-        if (ENABLED.get()) {
+        if (ENABLED.get() && VIEW_DISTANCE.isEnabled()) {
             final int maxViewDistance = MAX_VIEW_DISTANCE.get();
-            final int maxSimDistance = MAX_SIMULATION_DISTANCE.get();
             if (server.getPlayerList().getViewDistance() > maxViewDistance) {
                 this.modifyViewDistance(maxViewDistance);
             }
+        }
 
+        if (ENABLED.get() && SIMULATION_DISTANCE.isEnabled()) {
+            final int maxSimDistance = MAX_SIMULATION_DISTANCE.get();
             if (server.getPlayerList().getSimulationDistance() > maxSimDistance) {
                 this.modifySimulationDistance(maxSimDistance);
             }
-
-            DynamicManager.modifyMobcaps(MAX_MOBCAP.get());
         }
+
+        // The configured multiplier should only lower mobcaps when it is managed dynamically.
+        MOBCAP_MULTIPLIER.set(ENABLED.get() && MOBCAP_MULTIPLIER.isEnabled() ? MAX_MOBCAP.get() : 1.0D, this);
     }
 
     public static DynamicManager getInstance(MinecraftServer server) {
