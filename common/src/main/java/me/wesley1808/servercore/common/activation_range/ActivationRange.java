@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ambient.AmbientCreature;
 import net.minecraft.world.entity.ambient.Bat;
 import net.minecraft.world.entity.animal.Animal;
@@ -23,20 +24,19 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Enemy;
-import net.minecraft.world.entity.monster.Ghast;
 import net.minecraft.world.entity.monster.Slime;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
-import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.*;
 import net.minecraft.world.entity.raid.Raider;
 import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.entity.vehicle.Boat;
-import net.minecraft.world.entity.vehicle.MinecartHopper;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 /**
@@ -47,6 +47,7 @@ import java.util.function.Predicate;
  * License: GPL-3.0 (licenses/GPL.md)
  */
 public class ActivationRange {
+    private static final double MINIMUM_MOVEMENT = 0.001;
     private static final Predicate<Goal> BEE_GOAL_IMMUNITIES = goal -> goal instanceof Bee.BeeGoToKnownFlowerGoal || goal instanceof Bee.BeeGoToHiveGoal;
     private static final Activity[] VILLAGER_PANIC_IMMUNITIES = {
             Activity.HIDE,
@@ -54,6 +55,9 @@ public class ActivationRange {
             Activity.RAID,
             Activity.PANIC
     };
+
+    // Entities can be created on multiple threads at the same time by mods like C2ME.
+    private static volatile Map<EntityType<?>, Boolean> excludedTypes = new ConcurrentHashMap<>();
 
     /**
      * Puts entities in their corresponding groups / activation types, upon initialization.
@@ -89,24 +93,39 @@ public class ActivationRange {
      * @return Boolean: whether the entity will be excluded from activation range checks.
      */
     public static boolean isExcluded(Entity entity) {
-        return entity.getActivationType().activationRange.getAsInt() <= 0
+        final ActivationType type = entity.servercore$getActivationType();
+        final int tickInterval = type.tickInterval.getAsInt();
+
+        return tickInterval == 0 || tickInterval == 1 || type.activationRange.getAsInt() <= 0
                || entity instanceof Player
-               || entity instanceof ThrowableItemProjectile
+               || entity instanceof ThrowableProjectile
+               || entity instanceof AbstractHurtingProjectile
                || entity instanceof EnderDragon
                || entity instanceof EnderDragonPart
                || entity instanceof WitherBoss
-               || entity instanceof Fireball
                || entity instanceof LightningBolt
                || entity instanceof PrimedTnt
                || entity instanceof EndCrystal
                || entity instanceof FireworkRocketEntity
                || entity instanceof EyeOfEnder
                || entity instanceof ThrownTrident
+               || excludedTypes.computeIfAbsent(entity.getType(), ActivationRange::isExcludedInConfig);
+    }
 
-               // ServerCore
-               || entity instanceof Ghast
-               || entity instanceof Warden
-               || entity instanceof MinecartHopper;
+    public static void reload() {
+        excludedTypes = new ConcurrentHashMap<>();
+    }
+
+    private static boolean isExcludedInConfig(EntityType<?> type) {
+        String key = EntityType.getKey(type).toString();
+        for (String entry : ActivationRangeConfig.EXCLUDED_ENTITY_TYPES.get()) {
+            String excluded = entry.contains(":") ? entry : "minecraft:" + entry;
+            if (excluded.endsWith("*") ? key.startsWith(excluded.substring(0, excluded.length() - 1)) : key.equals(excluded)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -121,7 +140,7 @@ public class ActivationRange {
 
         LevelInfo info = (LevelInfo) level;
         for (ActivationType.Wakeup wakeup : ActivationType.Wakeup.values()) {
-            info.setRemaining(wakeup, Math.min(info.getRemaining(wakeup) + 1, wakeup.max.getAsInt()));
+            info.servercore$setRemaining(wakeup, Math.min(info.servercore$getRemaining(wakeup) + 1, wakeup.max.getAsInt()));
         }
 
         maxRange = Math.min((level.getServer().getPlayerList().getViewDistance() << 4) - 8, maxRange);
@@ -154,9 +173,9 @@ public class ActivationRange {
     }
 
     private static void activateEntity(Entity entity, int currentTick) {
-        if (currentTick > entity.getActivatedTick()) {
-            if (entity.isExcluded() || entity.getActivationType().boundingBox.intersects(entity.getBoundingBox())) {
-                entity.setActivatedTick(currentTick + 19);
+        if (currentTick > entity.servercore$getActivatedTick()) {
+            if (entity.servercore$isExcluded() || entity.servercore$getActivationType().boundingBox.intersects(entity.getBoundingBox())) {
+                entity.servercore$setActivatedTick(currentTick + 19);
             }
         }
     }
@@ -177,7 +196,7 @@ public class ActivationRange {
             return 2;
         }
 
-        if (entity.getActivatedImmunityTick() >= currentTick) {
+        if (entity.servercore$getActivatedImmunityTick() >= currentTick) {
             return 1;
         }
 
@@ -186,7 +205,7 @@ public class ActivationRange {
         }
 
         // quick checks.
-        final ActivationType type = entity.getActivationType();
+        final ActivationType type = entity.servercore$getActivationType();
         if (entity.isInWater() && entity.isPushedByFluid() && !(type == ActivationType.ANIMAL || type == ActivationType.FLYING || type == ActivationType.VILLAGER || type == ActivationType.WATER || entity instanceof Boat)) {
             return 100;
         }
@@ -194,7 +213,7 @@ public class ActivationRange {
         // ServerCore - Immunize moving items & xp orbs.
         if (entity instanceof ItemEntity || entity instanceof ExperienceOrb) {
             final Vec3 movement = entity.getDeltaMovement();
-            if (movement.x != 0 || movement.z != 0 || movement.y > 0) {
+            if (Math.abs(movement.x) > MINIMUM_MOVEMENT || Math.abs(movement.z) > MINIMUM_MOVEMENT || movement.y > MINIMUM_MOVEMENT) {
                 return 20;
             }
         }
@@ -213,7 +232,7 @@ public class ActivationRange {
                 return 1;
             }
 
-            if (entity instanceof Mob mob && mob.getTarget() != null) {
+            if (entity instanceof Mob mob && (mob.getTarget() != null || mob.getBrain().hasMemoryValue(MemoryModuleType.ATTACK_TARGET))) {
                 return 20;
             }
 
@@ -233,7 +252,7 @@ public class ActivationRange {
                 }
 
                 final int immunityAfter = ActivationRangeConfig.VILLAGER_WORK_IMMUNITY_AFTER.get();
-                if (immunityAfter > 0 && (currentTick - entity.getActivatedTick()) >= immunityAfter) {
+                if (immunityAfter > 0 && (currentTick - entity.servercore$getActivatedTick()) >= immunityAfter) {
                     if (brain.isActive(Activity.WORK)) {
                         return ActivationRangeConfig.VILLAGER_WORK_IMMUNITY_FOR.get();
                     }
@@ -272,22 +291,30 @@ public class ActivationRange {
      * @return Boolean: whether the entity should tick.
      */
     public static boolean checkIfActive(Entity entity, int currentTick) {
-        if (shouldTick(entity)) return true;
+        if (shouldTick(entity)) {
+            // Entities that stop being forced to tick should be checked for immunities on the very next tick.
+            entity.servercore$setActivatedTick(Math.max(entity.servercore$getActivatedTick(), currentTick));
+            return true;
+        }
 
-        boolean active = entity.getActivatedTick() >= currentTick;
+        boolean active = entity.servercore$getActivatedTick() >= currentTick;
         if (!active) {
-            if ((currentTick - entity.getActivatedTick() - 1) % 20 == 0) {
+            final int inactiveTicks = currentTick - entity.servercore$getActivatedTick() - 1;
+            if (inactiveTicks % 20 == 0) {
                 // Check immunities every 20 inactive ticks.
                 final int immunity = checkEntityImmunities(entity, currentTick);
                 if (immunity >= 0) {
-                    entity.setActivatedTick(currentTick + immunity);
+                    entity.servercore$setActivatedTick(currentTick + immunity);
                     return true;
                 }
+            }
 
-                return entity.getActivationType().tickInactive.getAsBoolean();
+            final int tickInterval = entity.servercore$getActivationType().tickInterval.getAsInt();
+            if (tickInterval > 0 && inactiveTicks % tickInterval == 0) {
+                return true;
             }
             // Spigot - Add a little performance juice to active entities. Skip 1/4 if not immune.
-        } else if (ActivationRangeConfig.SKIP_NON_IMMUNE.get() && entity.getFullTickCount() % 4 == 0 && checkEntityImmunities(entity, currentTick) < 0) {
+        } else if (ActivationRangeConfig.SKIP_NON_IMMUNE.get() && entity.servercore$getFullTickCount() % 4 == 0 && checkEntityImmunities(entity, currentTick) < 0) {
             return false;
         }
 
@@ -295,19 +322,19 @@ public class ActivationRange {
     }
 
     private static boolean shouldTick(Entity entity) {
-        return !ActivationRangeConfig.ENABLED.get() || entity.isExcluded() || entity.isInsidePortal || entity.isOnPortalCooldown()
-               || (entity.tickCount < 200 && entity.getActivationType() == ActivationType.MISC) // New misc entities
+        return !ActivationRangeConfig.ENABLED.get() || entity.servercore$isExcluded() || entity.isInsidePortal || entity.isOnPortalCooldown()
+               || (entity.tickCount < 200 && entity.servercore$getActivationType() == ActivationType.MISC) // New misc entities
                || (entity instanceof Mob mob && mob.leashHolder instanceof Player) // Player leashed mobs
                || (entity instanceof LivingEntity living && living.hurtTime > 0); // Attacked mobs
     }
 
     private static int checkInactiveWakeup(Entity entity, int currentTick) {
-        ActivationType.Wakeup wakeup = entity.getActivationType().wakeup;
-        if (wakeup != null && currentTick - entity.getActivatedTick() >= wakeup.interval.getAsInt() * 20L) {
+        ActivationType.Wakeup wakeup = entity.servercore$getActivationType().wakeup;
+        if (wakeup != null && currentTick - entity.servercore$getActivatedTick() >= wakeup.interval.getAsInt() * 20L) {
             LevelInfo info = (LevelInfo) entity.level;
-            int remaining = info.getRemaining(wakeup);
+            int remaining = info.servercore$getRemaining(wakeup);
             if (remaining > 0) {
-                info.setRemaining(wakeup, remaining - 1);
+                info.servercore$setRemaining(wakeup, remaining - 1);
                 return 100;
             }
         }

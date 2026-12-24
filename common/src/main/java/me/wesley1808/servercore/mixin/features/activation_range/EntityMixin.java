@@ -4,18 +4,23 @@ import me.wesley1808.servercore.common.activation_range.ActivationRange;
 import me.wesley1808.servercore.common.activation_range.ActivationType;
 import me.wesley1808.servercore.common.interfaces.activation_range.ActivationEntity;
 import me.wesley1808.servercore.common.interfaces.activation_range.Inactive;
+import me.wesley1808.servercore.common.utils.EntityTags;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+import java.util.Set;
 
 /**
  * Based on: Paper & Spigot (Entity-Activation-Range.patch)
@@ -27,31 +32,35 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Entity.class)
 public class EntityMixin implements Inactive, ActivationEntity {
     @Shadow
+    @Final
+    private Set<String> tags;
+
+    @Shadow
     public Level level;
 
     @Unique
-    private int activatedTick = Integer.MIN_VALUE;
+    private int servercore$activatedTick;
 
     @Unique
-    private int activatedImmunityTick = Integer.MIN_VALUE;
+    private int servercore$activatedImmunityTick;
 
     @Unique
-    private boolean isInactive = false;
+    private boolean servercore$isInactive = false;
 
     @Unique
-    private ActivationType activationType;
+    private ActivationType servercore$activationType;
 
     @Unique
-    private boolean excluded = false;
+    private boolean servercore$excluded = false;
 
     @Unique
-    private int fullTickCount;
+    private int servercore$fullTickCount;
 
     @Inject(method = "<init>", at = @At("RETURN"))
     public void servercore$setupActivationStates(EntityType<?> type, Level level, CallbackInfo ci) {
         final Entity entity = (Entity) (Object) this;
-        this.activationType = ActivationRange.initializeEntityActivationType(entity);
-        this.excluded = level == null || ActivationRange.isExcluded(entity);
+        this.servercore$activationType = ActivationRange.initializeEntityActivationType(entity);
+        this.servercore$excluded = level == null || ActivationRange.isExcluded(entity);
     }
 
     @Inject(
@@ -66,65 +75,77 @@ public class EntityMixin implements Inactive, ActivationEntity {
         MinecraftServer server = this.level.getServer();
         if (server != null) {
             final int ticks = server.getTickCount() + 20;
-            this.activatedTick = Math.max(this.activatedTick, ticks);
-            this.activatedImmunityTick = Math.max(this.activatedImmunityTick, ticks);
+            this.servercore$activatedTick = Math.max(this.servercore$activatedTick, ticks);
+            this.servercore$activatedImmunityTick = Math.max(this.servercore$activatedImmunityTick, ticks);
         }
     }
 
     // ServerCore - Prevent inactive entities from getting extreme velocities.
     @Inject(method = "push(DDD)V", at = @At("HEAD"), cancellable = true)
     public void servercore$ignorePushingWhileInactive(double x, double y, double z, CallbackInfo ci) {
-        if (this.isInactive && !this.level.isClientSide) {
+        if (this.servercore$isInactive && !this.level.isClientSide) {
             ci.cancel();
         }
     }
 
-    @Override
-    public ActivationType getActivationType() {
-        return this.activationType;
+    // ServerCore - Add a simple way to exclude certain entities from activation range.
+    @Inject(method = "load", at = @At("RETURN"))
+    private void servercore$onLoadNbt(CallbackInfo ci) {
+        this.servercore$excluded |= this.tags.contains(EntityTags.EXCLUDE_FROM_ACTIVATION_RANGE);
+    }
+
+    @Inject(method = "addTag", at = @At("HEAD"))
+    private void servercore$onTagAdded(String tag, CallbackInfoReturnable<Boolean> cir) {
+        this.servercore$excluded |= tag.equals(EntityTags.EXCLUDE_FROM_ACTIVATION_RANGE);
     }
 
     @Override
-    public boolean isExcluded() {
-        return this.excluded;
+    public ActivationType servercore$getActivationType() {
+        return this.servercore$activationType;
     }
 
     @Override
-    public int getActivatedTick() {
-        return this.activatedTick;
+    public boolean servercore$isExcluded() {
+        return this.servercore$excluded;
     }
 
     @Override
-    public void setActivatedTick(int tick) {
-        this.activatedTick = tick;
+    public int servercore$getActivatedTick() {
+        return this.servercore$activatedTick;
     }
 
     @Override
-    public int getActivatedImmunityTick() {
-        return this.activatedImmunityTick;
+    public void servercore$setActivatedTick(int tick) {
+        this.servercore$activatedTick = tick;
     }
 
     @Override
-    public void setActivatedImmunityTick(int tick) {
-        this.activatedImmunityTick = tick;
+    public int servercore$getActivatedImmunityTick() {
+        return this.servercore$activatedImmunityTick;
     }
 
     @Override
-    public void setInactive(boolean inactive) {
-        this.isInactive = inactive;
+    public void servercore$setActivatedImmunityTick(int tick) {
+        this.servercore$activatedImmunityTick = tick;
     }
 
     @Override
-    public int getFullTickCount() {
-        return this.fullTickCount;
+    public void servercore$setInactive(boolean inactive) {
+        this.servercore$isInactive = inactive;
     }
 
     @Override
-    public void incFullTickCount() {
-        this.fullTickCount++;
+    public int servercore$getFullTickCount() {
+        return this.servercore$fullTickCount;
     }
 
     @Override
-    public void inactiveTick() {
+    public void servercore$incFullTickCount() {
+        this.servercore$fullTickCount++;
+    }
+
+    @Override
+    public void servercore$inactiveTick() {
+        // no-op
     }
 }

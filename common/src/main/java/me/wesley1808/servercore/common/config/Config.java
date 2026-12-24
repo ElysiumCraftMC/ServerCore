@@ -5,6 +5,7 @@ import com.electronwill.nightconfig.core.file.CommentedFileConfig;
 import com.electronwill.nightconfig.core.file.GenericBuilder;
 import com.electronwill.nightconfig.toml.TomlFormat;
 import me.wesley1808.servercore.common.ServerCore;
+import me.wesley1808.servercore.common.activation_range.ActivationRange;
 import me.wesley1808.servercore.common.config.tables.*;
 import me.wesley1808.servercore.common.dynamic.DynamicSetting;
 import me.wesley1808.servercore.common.interfaces.IMobCategory;
@@ -17,64 +18,106 @@ import java.util.function.BiConsumer;
 
 public class Config {
     @Nullable
-    private static GenericBuilder<CommentedConfig, CommentedFileConfig> configBuilder;
+    private static final GenericBuilder<CommentedConfig, CommentedFileConfig> CONFIG_BUILDER;
+    private static boolean dirty = false;
+    private static boolean readable = true;
 
     static {
         // Required to generate the config with the correct order.
         System.setProperty("nightconfig.preserveInsertionOrder", "true");
 
         // Initialize the config builder.
+        GenericBuilder<CommentedConfig, CommentedFileConfig> builder;
         Path path = PlatformHelper.getConfigDir().resolve("servercore.toml");
         try {
-            configBuilder = CommentedFileConfig.builder(path, TomlFormat.instance()).preserveInsertionOrder().sync();
+            builder = CommentedFileConfig.builder(path, TomlFormat.instance()).preserveInsertionOrder().sync();
         } catch (Throwable throwable) {
             ServerCore.LOGGER.error("[ServerCore] Unable to initialize config builder: {}", throwable.getMessage());
             ServerCore.LOGGER.error("[ServerCore] Load and save operations on the config file will not be available.");
-            configBuilder = null;
+            builder = null;
         }
+
+        CONFIG_BUILDER = builder;
     }
 
-    public static void load(boolean afterMixinLoad) {
-        if (configBuilder != null) {
-            CommentedFileConfig config = configBuilder.build();
-            config.load();
-            config.close();
+    public static boolean load(boolean afterMixinLoad) {
+        if (CONFIG_BUILDER != null) {
+            try {
+                CommentedFileConfig config = CONFIG_BUILDER.build();
+                config.load();
+                config.close();
 
-            for (Table table : Table.values()) {
-                Config.validate(table, config);
-
-                if (afterMixinLoad || table.loadBeforeMixins) {
-                    Config.loadEntries(config.get(table.key), table.clazz);
+                for (Table table : Table.values()) {
+                    Config.validate(table, config);
                 }
-            }
 
-            if (afterMixinLoad) {
-                Config.loadChanges();
+                Config.migrateRenamedEntries(config.get(Table.FEATURES.key), config.get(Table.ACTIVATION_RANGE.key));
+
+                for (Table table : Table.values()) {
+                    if (afterMixinLoad || table.loadBeforeMixins) {
+                        Config.loadEntries(config.get(table.key), table.clazz);
+                    }
+                }
+
+                if (afterMixinLoad) {
+                    Config.loadChanges();
+                    dirty = false;
+                }
+
+                readable = true;
+                return true;
+            } catch (Throwable throwable) {
+                ServerCore.LOGGER.error("[ServerCore] An error occurred whilst loading the config!", throwable);
+                readable = false;
             }
         }
+
+        return false;
     }
 
-    public static void save() {
-        if (configBuilder != null) {
-            CommentedFileConfig config = configBuilder.build();
-            for (Table table : Table.values()) {
-                Config.validate(table, config);
-                Config.saveEntries(config.get(table.key), table.clazz);
-                config.setComment(table.key, table.comment);
+    public static boolean save() {
+        return Config.save(false);
+    }
+
+    public static boolean save(boolean force) {
+        if (CONFIG_BUILDER != null && (dirty || force)) {
+            if (!readable) {
+                ServerCore.LOGGER.error("[ServerCore] Not saving the config, because this would overwrite a file that could not be loaded!");
+                return false;
             }
 
-            config.save();
-            config.close();
+            try {
+                CommentedFileConfig config = CONFIG_BUILDER.build();
+                for (Table table : Table.values()) {
+                    Config.validate(table, config);
+                    Config.saveEntries(config.get(table.key), table.clazz);
+                    config.setComment(table.key, table.comment);
+                }
+
+                config.save();
+                config.close();
+                dirty = false;
+            } catch (Throwable throwable) {
+                ServerCore.LOGGER.error("[ServerCore] An error occurred whilst saving the config!", throwable);
+                return false;
+            }
         }
+
+        return readable;
     }
 
     public static boolean isConfigAvailable() {
-        return configBuilder != null;
+        return CONFIG_BUILDER != null;
+    }
+
+    public static void setDirty() {
+        dirty = true;
     }
 
     private static void loadChanges() {
         DynamicSetting.loadCustomOrder();
         IMobCategory.reload();
+        ActivationRange.reload();
     }
 
     // Creates table when missing.
@@ -84,34 +127,43 @@ public class Config {
         }
     }
 
-    private static void loadEntries(CommentedConfig config, Class<?> clazz) {
-        try {
-            Config.forEachEntry(clazz, (field, entry) -> {
-                final String key = field.getName().toLowerCase();
-                final Object value = config.getOrElse(key, entry.getDefault());
-                if (!entry.set(value)) {
-                    ServerCore.LOGGER.error("[ServerCore] Invalid config entry found! {} = {} (Reverting back to default: {})", key, value, entry.getDefault());
-                }
-            });
-        } catch (Throwable throwable) {
-            ServerCore.LOGGER.error("[ServerCore] An error occurred whilst loading config entries!", throwable);
+    // Settings that were renamed would otherwise be reset when updating from older versions.
+    private static void migrateRenamedEntries(CommentedConfig features, CommentedConfig activationRange) {
+        if (!features.contains("autosave_interval") && features.get("auto_save_interval") instanceof Integer minutes) {
+            features.set("autosave_interval", (int) Math.min(minutes * 1200L, Integer.MAX_VALUE));
+        }
+
+        if (!features.contains("xp_merge_chance") && features.get("fast_xp_merging") instanceof Boolean fastMerging) {
+            features.set("xp_merge_chance", fastMerging ? 8 : FeatureConfig.XP_MERGE_CHANCE.getDefault());
+        }
+
+        for (String type : new String[]{"villager", "zombie", "monster", "neutral", "animal", "water", "flying", "raider", "misc"}) {
+            if (!activationRange.contains(type + "_tick_interval") && activationRange.get(type + "_tick_inactive") instanceof Boolean tickInactive) {
+                activationRange.set(type + "_tick_interval", tickInactive ? 20 : -1);
+            }
         }
     }
 
-    private static void saveEntries(CommentedConfig config, Class<?> clazz) {
-        try {
-            config.clear();
-            Config.forEachEntry(clazz, (field, entry) -> {
-                final String key = field.getName().toLowerCase();
-                final String comment = entry.getComment();
-                config.set(key, entry.get());
-                if (comment != null) {
-                    config.setComment(key, " " + comment.replace("\n", "\n "));
-                }
-            });
-        } catch (Throwable throwable) {
-            ServerCore.LOGGER.error("[ServerCore] An error occurred whilst saving configs!", throwable);
-        }
+    private static void loadEntries(CommentedConfig config, Class<?> clazz) throws IllegalAccessException {
+        Config.forEachEntry(clazz, (field, entry) -> {
+            final String key = field.getName().toLowerCase();
+            final Object value = config.getOrElse(key, entry.getDefault());
+            if (!entry.set(value)) {
+                ServerCore.LOGGER.error("[ServerCore] Invalid config entry found! {} = {} (Reverting back to default: {})", key, value, entry.getDefault());
+            }
+        });
+    }
+
+    private static void saveEntries(CommentedConfig config, Class<?> clazz) throws IllegalAccessException {
+        config.clear();
+        Config.forEachEntry(clazz, (field, entry) -> {
+            final String key = field.getName().toLowerCase();
+            final String comment = entry.getComment();
+            config.set(key, entry.get());
+            if (comment != null) {
+                config.setComment(key, " " + comment.replace("\n", "\n "));
+            }
+        });
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

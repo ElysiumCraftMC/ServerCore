@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Set;
 
 public class ServerCoreMixinPlugin implements IMixinConfigPlugin {
+    private static final String COMPAT_MIXIN_PACKAGE = "compat.";
     private String mixinPackage;
 
     @Override
@@ -27,8 +28,17 @@ public class ServerCoreMixinPlugin implements IMixinConfigPlugin {
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         String path = mixinClassName.substring(this.mixinPackage.length());
 
+        if (path.startsWith(COMPAT_MIXIN_PACKAGE)) {
+            // compat.<mod id>.<mixin>
+            return PlatformHelper.isModLoaded(path.split("\\.")[1]);
+        }
+
         if (path.startsWith("optimizations.sync_loads")) {
             return OptimizationConfig.REDUCE_SYNC_LOADS.get();
+        }
+
+        if (path.startsWith("optimizations.command_blocks")) {
+            return OptimizationConfig.OPTIMIZE_COMMAND_BLOCKS.get();
         }
 
         if (path.startsWith("optimizations.biome_lookups")) {
@@ -37,6 +47,10 @@ public class ServerCoreMixinPlugin implements IMixinConfigPlugin {
 
         if (path.startsWith("optimizations.ticking.chunk.cache")) {
             return OptimizationConfig.CACHE_TICKING_CHUNKS.get();
+        }
+
+        if (path.equals("optimizations.ticking.chunk.random.LiquidBlockMixin")) {
+            return OptimizationConfig.CANCEL_DUPLICATE_FLUID_TICKS.get();
         }
 
         // Immersive Portals

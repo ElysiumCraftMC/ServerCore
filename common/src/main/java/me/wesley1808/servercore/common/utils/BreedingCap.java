@@ -12,11 +12,12 @@ import net.minecraft.world.phys.AABB;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
 
 public enum BreedingCap {
-    ANIMAL(EntityLimitConfig.ANIMAL_COUNT::get, EntityLimitConfig.ANIMAL_RANGE::get),
-    VILLAGER(EntityLimitConfig.VILLAGER_COUNT::get, EntityLimitConfig.VILLAGER_RANGE::get);
+    ANIMAL(EntityLimitConfig.ANIMAL_COUNT::get, EntityLimitConfig.ANIMAL_RANGE::get, EntityLimitConfig.ANIMAL_UNLIMITED_HEIGHT::get),
+    VILLAGER(EntityLimitConfig.VILLAGER_COUNT::get, EntityLimitConfig.VILLAGER_RANGE::get, EntityLimitConfig.VILLAGER_UNLIMITED_HEIGHT::get);
 
     private static final Map<EntityType<?>, Set<EntityType<?>>> CUSTOM_TYPES = Map.of(
             EntityType.FROG, Set.of(EntityType.TADPOLE, EntityType.FROG)
@@ -24,10 +25,12 @@ public enum BreedingCap {
 
     private final IntSupplier limit;
     private final IntSupplier range;
+    private final BooleanSupplier unlimitedHeight;
 
-    BreedingCap(IntSupplier limit, IntSupplier range) {
+    BreedingCap(IntSupplier limit, IntSupplier range, BooleanSupplier unlimitedHeight) {
         this.limit = limit;
         this.range = range;
+        this.unlimitedHeight = unlimitedHeight;
     }
 
     public static void resetLove(Animal owner, Animal mate) {
@@ -46,7 +49,7 @@ public enum BreedingCap {
             return false;
         }
 
-        AABB area = this.getAreaAt(pos);
+        AABB area = this.getAreaAt(level, pos);
         Set<EntityType<?>> set = CUSTOM_TYPES.get(type);
 
         int count;
@@ -63,8 +66,14 @@ public enum BreedingCap {
         return this.exceedsLimit(entity.getType(), entity.getLevel(), entity.blockPosition());
     }
 
-    private AABB getAreaAt(BlockPos pos) {
+    private AABB getAreaAt(Level level, BlockPos pos) {
         int range = this.range.getAsInt();
-        return new AABB(pos.offset(range, range, range), pos.offset(-range, -range, -range));
+        AABB area = new AABB(pos.offset(-range, -range, -range), pos.offset(range + 1, range + 1, range + 1));
+        if (!this.unlimitedHeight.getAsBoolean()) {
+            return area;
+        }
+
+        // Entities can stand on top of the highest block.
+        return new AABB(area.minX, level.getMinBuildHeight(), area.minZ, area.maxX, level.getMaxBuildHeight() + 4, area.maxZ);
     }
 }

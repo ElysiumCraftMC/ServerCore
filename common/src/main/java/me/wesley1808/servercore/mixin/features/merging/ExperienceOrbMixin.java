@@ -24,7 +24,8 @@ public class ExperienceOrbMixin {
                     target = "Lnet/minecraft/world/phys/AABB;inflate(D)Lnet/minecraft/world/phys/AABB;"
             )
     )
-    private double servercore$modifyMergeRadius(double value) {
-        return FeatureConfig.XP_MERGE_RADIUS.get();
+    private double servercore$modifyMergeRadius(double original) {
+        double radius = FeatureConfig.XP_MERGE_RADIUS.get();
+        return radius < 0.0 ? original : radius;
     }
 }

@@ -2,10 +2,9 @@ package me.wesley1808.servercore.common.config.tables;
 
 import com.google.common.collect.Lists;
 import me.wesley1808.servercore.common.config.ConfigEntry;
-import me.wesley1808.servercore.common.dynamic.DynamicSetting;
+import me.wesley1808.servercore.common.dynamic.LinkedSetting;
 
 import java.util.ArrayList;
-import java.util.Locale;
 
 public class DynamicConfig {
     public static final ConfigEntry<Boolean> ENABLED = new ConfigEntry<>(false, "(Default = false) Enables this feature.");
@@ -61,9 +60,9 @@ public class DynamicConfig {
     public static final ConfigEntry<ArrayList<String>> SETTING_ORDER = new ConfigEntry<>(
             Lists.newArrayList("chunk_tick_distance", "mobcap_multiplier", "simulation_distance", "view_distance"),
             (settings) -> {
-                for (String key : settings) {
+                for (Object entry : settings) {
                     try {
-                        DynamicSetting.valueOf(key.toUpperCase(Locale.ENGLISH));
+                        LinkedSetting.parse(entry.toString());
                     } catch (IllegalArgumentException ex) {
                         return false;
                     }
@@ -72,6 +71,8 @@ public class DynamicConfig {
             }, """
             (Default = ["chunk_tick_distance", "mobcap_multiplier", "simulation_distance", "view_distance"])
             The order in which the settings will be decreased when the server is overloaded.
-            Removing a setting from the list will disable it."""
+            Removing a setting from the list will disable it.
+            Settings can be used multiple times by giving them a range, which lets you lower them in several steps.
+            Example: ["chunk_tick_distance:6-10", "simulation_distance:6-10", "chunk_tick_distance:2-6", "simulation_distance:2-6"]"""
     );
 }

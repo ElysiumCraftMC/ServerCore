@@ -14,6 +14,10 @@ public class MobCategoryMixin implements IMobCategory {
     @Shadow
     @Final
     private int max;
+    @Mutable
+    @Shadow
+    @Final
+    private int despawnDistance;
     @Unique
     private int servercore$spawnInterval;
     @Unique
@@ -44,8 +48,9 @@ public class MobCategoryMixin implements IMobCategory {
     }
 
     @Override
-    public void servercore$modifySpawningConfig(int max, int interval) {
+    public void servercore$modifySpawningConfig(int max, int interval, int despawnDistance) {
         this.max = max;
+        this.despawnDistance = despawnDistance;
         this.servercore$spawnInterval = interval;
     }
 }

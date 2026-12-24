@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 
 import java.util.Map;
 import java.util.Set;
@@ -49,10 +50,11 @@ public abstract class PlayerAdvancementsMixin {
      */
     @Overwrite
     private void ensureVisibility(Advancement advancement) {
-        this.fastEnsureVisibility(advancement, ROOT);
+        this.servercore$fastEnsureVisibility(advancement, ROOT);
     }
 
-    private void fastEnsureVisibility(Advancement advancement, int entryPoint) {
+    @Unique
+    private void servercore$fastEnsureVisibility(Advancement advancement, int entryPoint) {
         boolean shouldBeVisible = this.shouldBeVisible(advancement);
         boolean isVisible = this.visible.contains(advancement);
         if (shouldBeVisible && !isVisible) {
@@ -69,7 +71,7 @@ public abstract class PlayerAdvancementsMixin {
         if (shouldBeVisible != isVisible && advancement.getParent() != null) {
             // If we're not coming from an iterator consider this to be a root entry, otherwise
             // market that we're entering from the parent of an iterator.
-            this.fastEnsureVisibility(advancement.getParent(), entryPoint == ITERATOR ? PARENT_OF_ITERATOR : ROOT);
+            this.servercore$fastEnsureVisibility(advancement.getParent(), entryPoint == ITERATOR ? PARENT_OF_ITERATOR : ROOT);
         }
 
         // If this is true, we've gone through a child iteration, entered the parent, processed the parent
@@ -79,7 +81,7 @@ public abstract class PlayerAdvancementsMixin {
         }
 
         for (Advancement child : advancement.getChildren()) {
-            this.fastEnsureVisibility(child, ITERATOR);
+            this.servercore$fastEnsureVisibility(child, ITERATOR);
         }
     }
 }

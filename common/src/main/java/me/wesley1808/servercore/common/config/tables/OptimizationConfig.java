@@ -16,9 +16,21 @@ public class OptimizationConfig {
             Note: The list of ticking chunks is only updated every second, rather than every tick (but that is very unlikely to matter)."""
     );
 
+    public static final ConfigEntry<Boolean> OPTIMIZE_COMMAND_BLOCKS = new ConfigEntry<>(
+            false, """
+            (Default = false) Optimizes command block executions by caching parsed commands.
+            Command parsing is a relatively expensive operation. By caching it we avoid parsing the same command every time it is executed."""
+    );
+
     public static final ConfigEntry<Boolean> FAST_BIOME_LOOKUPS = new ConfigEntry<>(
             false, """
             (Default = false) Can significantly reduce time spent on mobspawning, but isn't as accurate as vanilla on biome borders.
             This may cause mobs from another biome to spawn a few blocks across a biome border (this does not affect structure spawning!)."""
+    );
+
+    public static final ConfigEntry<Boolean> CANCEL_DUPLICATE_FLUID_TICKS = new ConfigEntry<>(
+            false, """
+            (Default = false) Fluid random ticks, like lava spreading fire, are run twice each game tick.
+            Enabling this will cancel the 'duplicate' second fluid tick, but this may cause slight behavior changes."""
     );
 }

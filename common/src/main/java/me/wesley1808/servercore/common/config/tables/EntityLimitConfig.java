@@ -16,4 +16,10 @@ public class EntityLimitConfig {
     );
 
     public static final ConfigEntry<Integer> ANIMAL_RANGE = new ConfigEntry<>(64);
+
+    public static final ConfigEntry<Boolean> VILLAGER_UNLIMITED_HEIGHT = new ConfigEntry<>(
+            false, "(Default = [Villager: false, Animals: false]) Whether to ignore the vertical distance when checking for entities of the same type."
+    );
+
+    public static final ConfigEntry<Boolean> ANIMAL_UNLIMITED_HEIGHT = new ConfigEntry<>(false);
 }

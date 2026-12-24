@@ -38,9 +38,8 @@ public class FeatureConfig {
     );
 
     public static final ConfigEntry<Double> ITEM_MERGE_RADIUS = new ConfigEntry<>(
-            0.5D, (value) -> value >= 0.5,
-            "(Default = 0.5) Decides the radius in blocks that items / xp will merge at."
+            0.5D, "(Default = 0.5) Decides the radius in blocks that items / xp will merge at. Negative values will leave the radius untouched."
     );
 
-    public static final ConfigEntry<Double> XP_MERGE_RADIUS = new ConfigEntry<>(0.5D, (value) -> value >= 0.5);
+    public static final ConfigEntry<Double> XP_MERGE_RADIUS = new ConfigEntry<>(0.5D);
 }
